@@ -392,7 +392,7 @@ export default function Branch() {
                             yAxisFormatterLeft={formatNumberCompact}
                             yAxisFormatterRight={formatCurrencyCompact
                             }
-                            valueFormatter={formatCurrencyCompact}
+                            valueFormatter={formatNumberCompact}
                             areas={[
                                 {
                                     dataKey: "count",

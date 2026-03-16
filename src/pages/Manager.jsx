@@ -473,7 +473,7 @@ export default function Manager() {
                             yAxisFormatterLeft={formatNumberCompact}
                             yAxisFormatterRight={formatCurrencyCompact
                             }
-                            valueFormatter={formatCurrencyCompact}
+                            valueFormatter={formatNumberCompact}
                             areas={[
                                 {
                                     dataKey: "count",
