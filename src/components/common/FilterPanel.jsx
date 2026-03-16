@@ -30,9 +30,14 @@ export default function FilterPanel({
 
     const activeFilterCount =
         Object.entries(filters).filter(([key, value]) => {
-            if (key === 'startDate' || key === 'endDate' || key === 'usePoDate') return false;
+            if (key === 'startDate' || key === 'endDate' || key === 'usePoDate' || 
+                key === 'useCustomerPoDate' || key === 'customerPoStartDate' || key === 'customerPoEndDate') {
+                return false;
+            }
             return Boolean(value);
-        }).length + ((filters.startDate || filters.endDate) ? 1 : 0);
+        }).length + 
+        ((filters.startDate || filters.endDate) ? 1 : 0) +
+        ((filters.customerPoStartDate || filters.customerPoEndDate) ? 1 : 0);
 
     if (error) {
         return (
@@ -144,10 +149,10 @@ export default function FilterPanel({
                     <label className="flex items-center gap-2 text-sm cursor-pointer">
                         <input
                             type="checkbox"
-                            checked={filters.usePoDate || false}
-                            onChange={(e) => handleFilterChange('usePoDate', e.target.checked)}
+                            checked={filters.useCustomerPoDate || false}
+                            onChange={(e) => handleFilterChange('useCustomerPoDate', e.target.checked)}
                         />
-                        Date of PO (Opportunity)
+                        Use Customer PO Date
                     </label>
                 </div>
 
@@ -162,6 +167,27 @@ export default function FilterPanel({
                 </div>
 
             </div>
+
+            {/* Customer PO Date Range - Only show when checkbox is checked */}
+            {filters.useCustomerPoDate && (
+                <div className="mt-4 pt-4 border-t" style={{ borderColor: COLORS.border }}>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <DateRangeInput
+                            startDate={filters.customerPoStartDate}
+                            endDate={filters.customerPoEndDate}
+                            onChange={({ startDate, endDate }) => {
+                                handleFilterChange('customerPoStartDate', startDate);
+                                handleFilterChange('customerPoEndDate', endDate);
+                            }}
+                        />
+                        <div className="flex items-end">
+                            <p className="text-sm text-gray-600">
+                                Filter contracts by Customer PO Date from AMC Contract
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

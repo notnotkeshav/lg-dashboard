@@ -42,6 +42,11 @@ export function useCountryData(filters = {}) {
 
     }
 
+    // Add Customer PO Date filtering if enabled
+    if (filters.useCustomerPoDate && filters.customerPoStartDate && filters.customerPoEndDate) {
+        contractFilters.push(['customer_po_date', 'between', [filters.customerPoStartDate, filters.customerPoEndDate]]);
+    }
+
     // Fetch all required data
     const { data: contracts, error: contractsError, isLoading: contractsLoading } = useFrappeGetDocList(
         'CRM Contract',
@@ -50,7 +55,7 @@ export function useCountryData(filters = {}) {
                 'name', 'customer', 'customer_name', 'region', 'branch',
                 'date', 'amount', 'total_usd', 'start_date', 'expiry_date',
                 'total_hp', 'currency', 'docstatus', 'industry', 'parent_vertical',
-                'deal_type', 'custom_contract_status'
+                'deal_type', 'custom_contract_status', 'customer_po_date'
             ],
             filters: contractFilters.length ? contractFilters : undefined,
             orFilters: contractOrFilters.length ? contractOrFilters : undefined,
@@ -344,7 +349,7 @@ export function useRegionData(regionId, filters = {}) {
                 'name', 'customer', 'customer_name', 'region', 'branch',
                 'date', 'amount', 'total_usd', 'start_date', 'expiry_date',
                 'total_hp', 'currency', 'docstatus', 'industry', 'parent_vertical',
-                'deal_type', 'custom_contract_status'
+                'deal_type', 'custom_contract_status', 'customer_po_date'
             ],
             filters: contractFilters,
             orFilters: contractOrFilters.length ? contractOrFilters : undefined,
@@ -527,6 +532,11 @@ export function useBranchData(branchId, filters = {}) {
         }
     }
 
+    // Add Customer PO Date filtering if enabled
+    if (filters.useCustomerPoDate && filters.customerPoStartDate && filters.customerPoEndDate) {
+        contractFilters.push(['customer_po_date', 'between', [filters.customerPoStartDate, filters.customerPoEndDate]]);
+    }
+
     const { data: branchInfo, error: branchInfoError, isLoading: branchInfoLoading } =
         useFrappeGetDocList('Region Branches', {
             fields: ['name', 'branch_id', 'branch_name', 'branch_head', 'branch_head_name', 'region'],
@@ -539,7 +549,8 @@ export function useBranchData(branchId, filters = {}) {
             fields: [
                 'name', 'customer', 'customer_name', 'region', 'branch', 'date', 'amount',
                 'start_date', 'expiry_date', 'total_hp', 'currency', 'docstatus',
-                'industry', 'parent_vertical', 'deal_type', 'owner', 'custom_contract_status'
+                'industry', 'parent_vertical', 'deal_type', 'owner', 'custom_contract_status',
+                'customer_po_date'
             ],
             filters: contractFilters,
             orFilters: contractOrFilters.length ? contractOrFilters : undefined,

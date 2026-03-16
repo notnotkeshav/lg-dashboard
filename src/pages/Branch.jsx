@@ -1,10 +1,11 @@
 // src/pages/Branch.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { IndianRupee, FileText, Users, Target } from 'lucide-react';
+import { IndianRupee, FileText, Users, Target, X } from 'lucide-react';
 import { useBranchData, formatCurrency } from '../hooks/useFrappeData';
 import { useFilters } from '../contexts/FilterContext';
 import { COLORS } from '../constants/theme';
+import { filterContractsLastNMonths, createContractTimeline } from '../utils/dateUtils';
 import KPICard from '../components/common/KPICard';
 import FilterPanel from '../components/common/FilterPanel';
 import DonutChart from '../components/charts/DonutChart';
@@ -21,6 +22,8 @@ export default function Branch() {
 
     const [localFilters, setLocalFilters] = useState(globalFilters);
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+    const [showIndustryModal, setShowIndustryModal] = useState(false);
+    const [selectedVerticalData, setSelectedVerticalData] = useState(null);
 
     useEffect(() => {
         setLocalFilters(globalFilters);
@@ -36,8 +39,6 @@ export default function Branch() {
         setLocalFilters({});
         resetFilters();
     };
-
-    // In src/pages/Branch.jsx, update handleManagerClick:
 
     const handleManagerClick = () => {
         if (!data?.branchInfo) return;
@@ -63,6 +64,18 @@ export default function Branch() {
         });
     };
 
+    const handleVerticalClick = (segment) => {
+        if (chartData && chartData.industryByVertical) {
+            const industryData = chartData.industryByVertical[segment.name];
+            setSelectedVerticalData({
+                verticalName: segment.name,
+                totalRevenue: segment.value,
+                industries: industryData || []
+            });
+            setShowIndustryModal(true);
+        }
+    };
+
     // In src/pages/Branch.jsx, update the chartData useMemo to include stacked data:
 
     const chartData = useMemo(() => {
@@ -70,13 +83,44 @@ export default function Branch() {
 
         const { rawData } = data;
 
+        // Use customer PO date if filter is enabled
+        const useCustomerPoDate = globalFilters.useCustomerPoDate || false;
+
+        // Filter contracts for last 12 months
+        const filteredContracts = filterContractsLastNMonths(rawData.contracts, 12, useCustomerPoDate);
+
         const revenueByVertical = () => {
             const map = new Map();
-            rawData.contracts.forEach(c => {
+            filteredContracts.forEach(c => {
                 const v = c.parent_vertical || 'Uncategorized';
                 map.set(v, (map.get(v) || 0) + parseFloat(c.amount || 0));
             });
             return Array.from(map, ([name, value]) => ({ name, value }));
+        };
+
+        // Store industry data for each vertical
+        const industryByVertical = () => {
+            const verticalMap = new Map();
+            
+            filteredContracts.forEach(c => {
+                const vertical = c.parent_vertical || 'Uncategorized';
+                const industry = c.industry || 'Unknown';
+                
+                if (!verticalMap.has(vertical)) {
+                    verticalMap.set(vertical, new Map());
+                }
+                
+                const industryMap = verticalMap.get(vertical);
+                industryMap.set(industry, (industryMap.get(industry) || 0) + parseFloat(c.amount || 0));
+            });
+            
+            // Convert to object format
+            const result = {};
+            verticalMap.forEach((industryMap, vertical) => {
+                result[vertical] = Array.from(industryMap, ([name, value]) => ({ name, value }));
+            });
+            
+            return result;
         };
 
         const dealStatus = () => {
@@ -99,7 +143,7 @@ export default function Branch() {
 
         const dealTypeRevenue = () => {
             const map = new Map();
-            rawData.contracts.forEach(c => {
+            filteredContracts.forEach(c => {
                 const type = c.deal_type || 'Others';
                 map.set(type, (map.get(type) || 0) + parseFloat(c.amount || 0));
             });
@@ -108,32 +152,15 @@ export default function Branch() {
 
         const dealTypeContracts = () => {
             const map = new Map();
-            rawData.contracts.forEach(c => {
+            filteredContracts.forEach(c => {
                 const type = c.deal_type || 'Others';
                 map.set(type, (map.get(type) || 0) + 1);
             });
             return Array.from(map, ([name, value]) => ({ name, value }));
         };
 
-        const contractTimeline = () => {
-            const map = new Map();
-            rawData.contracts.forEach(c => {
-                if (!c.date) return;
-                const month = c.date.substring(0, 7);
-                const curr = map.get(month) || { count: 0, revenue: 0 };
-                map.set(month, {
-                    count: curr.count + 1,
-                    revenue: curr.revenue + parseFloat(c.amount || 0)
-                });
-            });
-            return Array.from(map.entries())
-                .sort((a, b) => a[0].localeCompare(b[0]))
-                .map(([name, d]) => ({
-                    name,
-                    count: d.count,
-                    revenue: d.revenue
-                }));
-        };
+        // Use utility function for contract timeline
+        const contractTimelineData = createContractTimeline(filteredContracts, 12, useCustomerPoDate);
 
         // NEW: Revenue by Deal Type (Stacked) - for single bar
         const revenueByDealTypeStacked = () => {
@@ -192,15 +219,16 @@ export default function Branch() {
 
         return {
             revenueByVertical: revenueByVertical(),
+            industryByVertical: industryByVertical(),
             dealStatus: dealStatus(),
             quotationStatus: quotationStatus(),
             dealTypeRevenue: dealTypeRevenue(),
             dealTypeContracts: dealTypeContracts(),
-            contractTimeline: contractTimeline(),
+            contractTimeline: contractTimelineData,
             revenueByDealTypeStacked: revenueByDealTypeStacked(),
             contractsByDealTypeStacked: contractsByDealTypeStacked()
         };
-    }, [data]);
+    }, [data, globalFilters.useCustomerPoDate]);
 
     // Branch head info for table
     const branchHeadInfo = useMemo(() => {
@@ -386,19 +414,58 @@ export default function Branch() {
                             data={chartData.revenueByVertical}
                             title="Revenue by Vertical"
                             valueFormatter={formatCurrency}
+                            onSegmentClick={handleVerticalClick}
                         />
+                    </div>
+                )}
 
-                        {/* Quotation Status */}
-                        <PieChart
-                            data={chartData.quotationStatus}
-                            title="Quotation Status"
-                        />
+                {/* Industry Breakdown Modal */}
+                {showIndustryModal && selectedVerticalData && (
+                    <div
+                        className="fixed inset-0 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+                        style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+                        onClick={() => setShowIndustryModal(false)}
+                    >
+                        <div
+                            className="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                                <div>
+                                    <h2 className="text-2xl font-bold text-gray-800">
+                                        {selectedVerticalData.verticalName} - Industry Breakdown
+                                    </h2>
+                                    <p className="text-sm text-gray-600 mt-1">
+                                        Total Revenue: {formatCurrency(selectedVerticalData.totalRevenue)}
+                                    </p>
+                                </div>
+                                <button
+                                    onClick={() => setShowIndustryModal(false)}
+                                    className="text-gray-400 hover:text-gray-600 transition p-2 hover:bg-gray-100 rounded-full"
+                                >
+                                    <X className="w-6 h-6" />
+                                </button>
+                            </div>
 
-                        {/* Opportunity Status */}
-                        <DonutChart
-                            data={chartData.dealStatus}
-                            title="Opportunity Status Distribution"
-                        />
+                            <div className="flex-1 overflow-auto p-6">
+                                <PieChart
+                                    data={selectedVerticalData.industries}
+                                    title="Revenue Distribution by Industry"
+                                    valueFormatter={formatCurrency}
+                                    height={400}
+                                />
+                            </div>
+
+                            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
+                                <button
+                                    onClick={() => setShowIndustryModal(false)}
+                                    className="px-4 py-2 text-white rounded-md hover:opacity-90 transition font-medium"
+                                    style={{ backgroundColor: COLORS.primary }}
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 )}
 

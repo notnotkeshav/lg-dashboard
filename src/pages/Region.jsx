@@ -1,15 +1,17 @@
 // src/pages/Region.jsx
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { IndianRupee, FileText, Users, Target } from 'lucide-react';
+import { IndianRupee, FileText, Users, Target, X } from 'lucide-react';
 import { useRegionData, formatCurrency } from '../hooks/useFrappeData';
 import { useFilters } from '../contexts/FilterContext';
 import { COLORS } from '../constants/theme';
+import { filterContractsLastNMonths, createContractTimeline } from '../utils/dateUtils';
 import KPICard from '../components/common/KPICard';
 import FilterPanel from '../components/common/FilterPanel';
 import StackedBarChart, { formatCurrencyCompact, formatNumberCompact } from '../components/charts/StackedBarChart';
 import DonutChart from '../components/charts/DonutChart';
 import AreaChart from '../components/charts/AreaChart';
+import PieChart from '../components/charts/PieChart';
 import Breadcrumb from '../components/common/BreadCrumb';
 import DataTable from '../components/common/DataTable2';
 
@@ -27,6 +29,8 @@ export default function Region() {
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
     const [managerSortConfig, setManagerSortConfig] = useState({ key: null, direction: 'asc' });
     const [viewMode, setViewMode] = useState('branches'); // 'branches' or 'managers'
+    const [showIndustryModal, setShowIndustryModal] = useState(false);
+    const [selectedVerticalData, setSelectedVerticalData] = useState(null);
 
     useEffect(() => {
         setLocalFilters(globalFilters);
@@ -95,19 +99,62 @@ export default function Region() {
         setManagerSortConfig({ key, direction });
     };
 
+    const handleVerticalClick = (segment) => {
+        if (chartData && chartData.industryByVertical) {
+            const industryData = chartData.industryByVertical[segment.name];
+            setSelectedVerticalData({
+                verticalName: segment.name,
+                totalRevenue: segment.value,
+                industries: industryData || []
+            });
+            setShowIndustryModal(true);
+        }
+    };
+
     // Chart calculations
     const chartData = useMemo(() => {
         if (!data) return null;
 
         const { rawData } = data;
 
+        // Use customer PO date if filter is enabled
+        const useCustomerPoDate = globalFilters.useCustomerPoDate || false;
+
+        // Filter contracts for last 12 months
+        const filteredContracts = filterContractsLastNMonths(rawData.contracts, 12, useCustomerPoDate);
+
         const revenueByVertical = () => {
             const map = new Map();
-            rawData.contracts.forEach(c => {
+            filteredContracts.forEach(c => {
                 const v = c.parent_vertical || 'Uncategorized';
                 map.set(v, (map.get(v) || 0) + parseFloat(c.amount || 0));
             });
             return Array.from(map, ([name, value]) => ({ name, value }));
+        };
+
+        // Store industry data for each vertical
+        const industryByVertical = () => {
+            const verticalMap = new Map();
+            
+            filteredContracts.forEach(c => {
+                const vertical = c.parent_vertical || 'Uncategorized';
+                const industry = c.industry || 'Unknown';
+                
+                if (!verticalMap.has(vertical)) {
+                    verticalMap.set(vertical, new Map());
+                }
+                
+                const industryMap = verticalMap.get(vertical);
+                industryMap.set(industry, (industryMap.get(industry) || 0) + parseFloat(c.amount || 0));
+            });
+            
+            // Convert to object format
+            const result = {};
+            verticalMap.forEach((industryMap, vertical) => {
+                result[vertical] = Array.from(industryMap, ([name, value]) => ({ name, value }));
+            });
+            
+            return result;
         };
 
         const dealStatus = () => {
@@ -119,22 +166,8 @@ export default function Region() {
             return Array.from(map, ([name, value]) => ({ name, value }));
         };
 
-        const contractTimeline = () => {
-            const map = new Map();
-            rawData.contracts.forEach(c => {
-                if (c.date) {
-                    const month = c.date.substring(0, 7);
-                    const curr = map.get(month) || { count: 0, revenue: 0 };
-                    map.set(month, {
-                        count: curr.count + 1,
-                        revenue: curr.revenue + parseFloat(c.amount || 0)
-                    });
-                }
-            });
-            return Array.from(map.entries())
-                .sort((a, b) => a[0].localeCompare(b[0]))
-                .map(([name, d]) => ({ name, count: d.count, revenue: d.revenue }));
-        };
+        // Use utility function for contract timeline
+        const contractTimelineData = createContractTimeline(filteredContracts, 12, useCustomerPoDate);
 
         const contractsByBranchStacked = () => {
             const branchMap = new Map();
@@ -150,7 +183,7 @@ export default function Region() {
                 });
             });
 
-            rawData.contracts.forEach(contract => {
+            filteredContracts.forEach(contract => {
                 if (contract.branch && branchMap.has(contract.branch)) {
                     const branch = branchMap.get(contract.branch);
                     const type = (contract.deal_type || "").toLowerCase().trim();
@@ -179,7 +212,7 @@ export default function Region() {
                 });
             });
 
-            rawData.contracts.forEach(contract => {
+            filteredContracts.forEach(contract => {
                 if (contract.branch && branchMap.has(contract.branch)) {
                     const branch = branchMap.get(contract.branch);
                     const amount = parseFloat(contract.amount || 0);
@@ -197,12 +230,13 @@ export default function Region() {
 
         return {
             revenueByVertical: revenueByVertical(),
+            industryByVertical: industryByVertical(),
             dealStatus: dealStatus(),
-            contractTimeline: contractTimeline(),
+            contractTimeline: contractTimelineData,
             contractsByBranchStacked: contractsByBranchStacked(),
             revenueByBranchStacked: revenueByBranchStacked()
         };
-    }, [data]);
+    }, [data, globalFilters.useCustomerPoDate]);
 
     // Sorted branches
     const sortedBranches = useMemo(() => {
@@ -518,7 +552,58 @@ export default function Region() {
                             data={chartData.revenueByVertical}
                             title="Revenue by Vertical"
                             valueFormatter={formatCurrency}
+                            onSegmentClick={handleVerticalClick}
                         />
+                    </div>
+                )}
+
+                {/* Industry Breakdown Modal */}
+                {showIndustryModal && selectedVerticalData && (
+                    <div
+                        className="fixed inset-0 flex items-center justify-center z-50 p-4 backdrop-blur-sm"
+                        style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+                        onClick={() => setShowIndustryModal(false)}
+                    >
+                        <div
+                            className="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                                <div>
+                                    <h2 className="text-2xl font-bold text-gray-800">
+                                        {selectedVerticalData.verticalName} - Industry Breakdown
+                                    </h2>
+                                    <p className="text-sm text-gray-600 mt-1">
+                                        Total Revenue: {formatCurrency(selectedVerticalData.totalRevenue)}
+                                    </p>
+                                </div>
+                                <button
+                                    onClick={() => setShowIndustryModal(false)}
+                                    className="text-gray-400 hover:text-gray-600 transition p-2 hover:bg-gray-100 rounded-full"
+                                >
+                                    <X className="w-6 h-6" />
+                                </button>
+                            </div>
+
+                            <div className="flex-1 overflow-auto p-6">
+                                <PieChart
+                                    data={selectedVerticalData.industries}
+                                    title="Revenue Distribution by Industry"
+                                    valueFormatter={formatCurrency}
+                                    height={400}
+                                />
+                            </div>
+
+                            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
+                                <button
+                                    onClick={() => setShowIndustryModal(false)}
+                                    className="px-4 py-2 text-white rounded-md hover:opacity-90 transition font-medium"
+                                    style={{ backgroundColor: COLORS.primary }}
+                                >
+                                    Close
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 )}
 
