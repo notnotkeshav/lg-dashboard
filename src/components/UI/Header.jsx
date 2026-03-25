@@ -8,7 +8,7 @@ export default function Header() {
                 <div className="flex items-center justify-between">
                     <div
                         className="flex flex-col items-center cursor-pointer"
-                        onClick={() => window.open('https://10.101.0.165/', '_blank')}
+                        onClick={() => window.open('http://10.101.0.165/', '_blank')}
                     >
                         <span className="-mb-1 text-[10px] text-black font-semibold">LG Electronics HVAC Service & Maintenance</span>
                         <h1 className="text-4xl font-bold" style={{ color: COLORS.primary }}>
