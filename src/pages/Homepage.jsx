@@ -78,6 +78,14 @@ export default function Homepage() {
         }
     };
 
+    const CONTRACT_STATUS_LABEL = {
+        Active: 'Active Contracts',
+        Expired: 'Expired Contracts',
+        Total: 'Total Contracts',
+    };
+    
+    const contractKpiTitle = CONTRACT_STATUS_LABEL[globalFilters.contractStatus] ?? 'Active Contracts';
+
     const chartData = useMemo(() => {
         if (!data) return null;
 
@@ -103,25 +111,25 @@ export default function Homepage() {
         // Store industry data for each vertical
         const industryByVertical = () => {
             const verticalMap = new Map();
-            
+
             filteredContracts.forEach(c => {
                 const vertical = c.parent_vertical || 'Uncategorized';
                 const industry = c.industry || 'Unknown';
-                
+
                 if (!verticalMap.has(vertical)) {
                     verticalMap.set(vertical, new Map());
                 }
-                
+
                 const industryMap = verticalMap.get(vertical);
                 industryMap.set(industry, (industryMap.get(industry) || 0) + parseFloat(c.amount || 0));
             });
-            
+
             // Convert to object format
             const result = {};
             verticalMap.forEach((industryMap, vertical) => {
                 result[vertical] = Array.from(industryMap, ([name, value]) => ({ name, value }));
             });
-            
+
             return result;
         };
 
@@ -276,9 +284,9 @@ export default function Homepage() {
                         icon={IndianRupee}
                     />
                     <KPICard
-                        title="Active Contracts"
-                        value={data.summary.activeContracts.toLocaleString()}
-                        subtitle={`Total: ${data.summary.totalContracts.toLocaleString()}`}
+                        title={contractKpiTitle}
+                        value={data.summary.totalContracts.toLocaleString()}
+                        subtitle={`All statuses: ${data.summary.totalContractsAll.toLocaleString()}`}
                         icon={FileText}
                     />
                     <KPICard

@@ -40,7 +40,11 @@ export default function Manager() {
         industry: globalFilters.industry,
         vertical: globalFilters.vertical,
         dealType: globalFilters.dealType,
-        status: globalFilters.status
+        status: globalFilters.status,
+        contractStatus: globalFilters.contractStatus,
+        useCustomerPoDate: globalFilters.useCustomerPoDate,
+        customerPoStartDate: globalFilters.customerPoStartDate,
+        customerPoEndDate: globalFilters.customerPoEndDate,
     });
 
     const handleApplyFilters = () => {
@@ -81,7 +85,6 @@ export default function Manager() {
 
         const allBranches = regionData.branches || [];
 
-        // Find ALL branches managed by this manager
         const managedBranchObjs = allBranches.filter(b => {
             const head = b.branchHead || '';
             return head === branchHeadId || head === managerId || head === managerName;
@@ -90,74 +93,79 @@ export default function Manager() {
         const managedBranchIds = managedBranchObjs.map(b => b.branchId);
         const managedBranchSet = new Set(managedBranchIds);
 
-        // Get ALL contracts/deals for this manager's branches from rawData
-        const allContracts = regionData.rawData?.contracts || [];
-        const allDeals = regionData.rawData?.deals || [];
-        const allQuotations = regionData.rawData?.quotations || [];
-        const allOrganizations = regionData.rawData?.organizations || [];
+        const allContracts      = regionData.rawData?.contracts      || [];
+        const allDeals          = regionData.rawData?.deals           || [];
+        const allQuotations     = regionData.rawData?.quotations      || [];
+        const allOrganizations  = regionData.rawData?.organizations   || [];
 
-        // Filter by managed branches ONLY (no other filters)
-        let managerContracts = allContracts.filter(c => managedBranchSet.has(c.branch));
-        let managerDeals = allDeals.filter(d => managedBranchSet.has(d.branch));
-        let managerQuotations = allQuotations.filter(q => managedBranchSet.has(q.branch));
-        let managerOrganizations = allOrganizations.filter(o => managedBranchSet.has(o.branch));
+        // Contracts already status-filtered by useRegionData; just scope to this manager's branches
+        let managerContracts      = allContracts.filter(c => managedBranchSet.has(c.branch));
+        let managerDeals          = allDeals.filter(d => managedBranchSet.has(d.branch));
+        let managerQuotations     = allQuotations.filter(q => managedBranchSet.has(q.branch));
+        let managerOrganizations  = allOrganizations.filter(o => managedBranchSet.has(o.branch));
 
-        // Apply branch-specific filter if user selected a specific branch
         if (globalFilters.branch && globalFilters.branch !== 'all') {
-            managerContracts = managerContracts.filter(c => c.branch === globalFilters.branch);
-            managerDeals = managerDeals.filter(d => d.branch === globalFilters.branch);
-            managerQuotations = managerQuotations.filter(q => q.branch === globalFilters.branch);
+            managerContracts     = managerContracts.filter(c => c.branch === globalFilters.branch);
+            managerDeals         = managerDeals.filter(d => d.branch === globalFilters.branch);
+            managerQuotations    = managerQuotations.filter(q => q.branch === globalFilters.branch);
             managerOrganizations = managerOrganizations.filter(o => o.branch === globalFilters.branch);
         }
 
         const customerSet = new Set();
-        managerContracts.forEach(c => {
-            if (c.customer) customerSet.add(c.customer);
-        });
+        managerContracts.forEach(c => { if (c.customer) customerSet.add(c.customer); });
 
-        const totalRevenue = managerContracts.reduce((sum, c) => sum + parseFloat(c.amount || 0), 0);
+        const totalRevenue   = managerContracts.reduce((sum, c) => sum + parseFloat(c.amount || 0), 0);
         const totalContracts = managerContracts.length;
-        const activeContracts = managerContracts.filter(c => c.custom_contract_status === "Active").length;
+
+        // totalContractsAll: same branch scope but no contractStatus filter — for KPI subtitle.
+        // regionData.rawData.contracts is already status-filtered by the hook, so we need the
+        // unfiltered count. Approximate via the branches aggregate which always counts all statuses.
+        const totalContractsAll = managedBranchObjs.reduce((sum, b) => sum + (b.contracts || 0), 0);
 
         return {
             summary: {
                 totalRevenue,
                 totalContracts,
-                activeContracts,
+                totalContractsAll,
                 totalCustomers: customerSet.size,
                 totalDeals: managerDeals.length,
                 totalQuotations: managerQuotations.length,
                 totalBranches: managedBranchIds.length,
-                avgContractValue: totalContracts > 0 ? totalRevenue / totalContracts : 0
+                avgContractValue: totalContracts > 0 ? totalRevenue / totalContracts : 0,
             },
             rawData: {
                 contracts: managerContracts,
                 deals: managerDeals,
                 quotations: managerQuotations,
                 organizations: managerOrganizations,
-                branches: managedBranchIds
+                branches: managedBranchIds,
             },
-            branchDetails: managedBranchObjs
+            branchDetails: managedBranchObjs,
         };
     }, [regionData, managerId, branchHeadId, managerName, globalFilters.branch]);
+
+    const CONTRACT_STATUS_LABEL = {
+        Active:  'Active Contracts',
+        Expired: 'Expired Contracts',
+        Total:   'Total Contracts',
+    };
+    const contractKpiTitle =
+        CONTRACT_STATUS_LABEL[globalFilters.contractStatus] ?? 'Active Contracts';
 
     const chartData = useMemo(() => {
         if (!managerData) return null;
 
         const { rawData, branchDetails } = managerData;
-
-        // Use customer PO date if filter is enabled
         const useCustomerPoDate = globalFilters.useCustomerPoDate || false;
 
-        // Filter contracts for last 12 months
         const filteredContracts = filterContractsLastNMonths(rawData.contracts, 12, useCustomerPoDate);
 
         const categorizeDealType = (dealType) => {
-            const type = (dealType || "").toLowerCase().trim();
-            if (type === "amc renewal") return 'amcRenewal';
-            if (type === "warranty conversion" || type === "warranty amc conversion") return 'warrantyConversion';
-            if (type === "lost amc conversion") return 'lostAmcConversion';
-            if (type === "lost warranty conversion") return 'lostWarrantyConversion';
+            const type = (dealType || '').toLowerCase().trim();
+            if (type === 'amc renewal') return 'amcRenewal';
+            if (type === 'warranty conversion' || type === 'warranty amc conversion') return 'warrantyConversion';
+            if (type === 'lost amc conversion') return 'lostAmcConversion';
+            if (type === 'lost warranty conversion') return 'lostWarrantyConversion';
         };
 
         const revenueByVertical = () => {
@@ -169,28 +177,19 @@ export default function Manager() {
             return Array.from(map, ([name, value]) => ({ name, value }));
         };
 
-        // Store industry data for each vertical
         const industryByVertical = () => {
             const verticalMap = new Map();
-            
             filteredContracts.forEach(c => {
                 const vertical = c.parent_vertical || 'Uncategorized';
                 const industry = c.industry || 'Unknown';
-                
-                if (!verticalMap.has(vertical)) {
-                    verticalMap.set(vertical, new Map());
-                }
-                
+                if (!verticalMap.has(vertical)) verticalMap.set(vertical, new Map());
                 const industryMap = verticalMap.get(vertical);
                 industryMap.set(industry, (industryMap.get(industry) || 0) + parseFloat(c.amount || 0));
             });
-            
-            // Convert to object format
             const result = {};
             verticalMap.forEach((industryMap, vertical) => {
                 result[vertical] = Array.from(industryMap, ([name, value]) => ({ name, value }));
             });
-            
             return result;
         };
 
@@ -203,44 +202,29 @@ export default function Manager() {
             return Array.from(map, ([name, value]) => ({ name, value }));
         };
 
-        // Use utility function for contract timeline
         const contractTimelineData = createContractTimeline(filteredContracts, 12, useCustomerPoDate);
 
-        // Revenue by branch stacked
         const revenueByBranchStacked = branchDetails.map(b => ({
-            name: b.branchName,
-            branchId: b.branchId,
-            amcRenewal: 0,
-            warrantyConversion: 0,
-            lostAmcConversion: 0,
-            lostWarrantyConversion: 0,
+            name: b.branchName, branchId: b.branchId,
+            amcRenewal: 0, warrantyConversion: 0, lostAmcConversion: 0, lostWarrantyConversion: 0,
         }));
-
         filteredContracts.forEach(c => {
             const branch = revenueByBranchStacked.find(b => b.branchId === c.branch);
             if (branch) {
-                const amount = parseFloat(c.amount || 0);
+                const amount   = parseFloat(c.amount || 0);
                 const category = categorizeDealType(c.deal_type);
-                branch[category] += amount;
+                if (category) branch[category] += amount;
             }
         });
 
-        // Contracts by branch stacked
         const contractsByBranchStacked = branchDetails.map(b => ({
-            name: b.branchName,
-            branchId: b.branchId,
-            amcRenewal: 0,
-            warrantyConversion: 0,
-            lostAmcConversion: 0,
-            lostWarrantyConversion: 0,
+            name: b.branchName, branchId: b.branchId,
+            amcRenewal: 0, warrantyConversion: 0, lostAmcConversion: 0, lostWarrantyConversion: 0,
         }));
-
         filteredContracts.forEach(c => {
-            const branch = contractsByBranchStacked.find(b => b.branchId === c.branch);
-            if (branch) {
-                const category = categorizeDealType(c.deal_type);
-                branch[category] += 1;
-            }
+            const branch   = contractsByBranchStacked.find(b => b.branchId === c.branch);
+            const category = categorizeDealType(c.deal_type);
+            if (branch && category) branch[category] += 1;
         });
 
         return {
@@ -249,7 +233,7 @@ export default function Manager() {
             dealStatus: dealStatus(),
             contractTimeline: contractTimelineData,
             revenueByBranchStacked,
-            contractsByBranchStacked
+            contractsByBranchStacked,
         };
     }, [managerData, globalFilters.useCustomerPoDate]);
 
@@ -257,55 +241,36 @@ export default function Manager() {
         if (!managerData) return [];
 
         const branchMap = new Map();
-
-        // Initialize branches
         managerData.branchDetails.forEach(b => {
             branchMap.set(b.branchId, {
-                branchId: b.branchId,
-                branchName: b.branchName,
-                branchHead: b.branchHead,
-                revenue: 0,
-                contracts: 0,
-                deals: 0,
-                customers: 0,
-                amcRenewal: 0,
-                warrantyConversion: 0,
-                lostAmcConversion: 0,
-                lostWarrantyConversion: 0,
+                branchId: b.branchId, branchName: b.branchName, branchHead: b.branchHead,
+                revenue: 0, contracts: 0, deals: 0, customers: 0,
+                amcRenewal: 0, warrantyConversion: 0, lostAmcConversion: 0, lostWarrantyConversion: 0,
             });
         });
 
-        // Aggregate contracts
         managerData.rawData.contracts.forEach(c => {
             if (c.branch && branchMap.has(c.branch)) {
                 const branch = branchMap.get(c.branch);
-                branch.revenue += parseFloat(c.amount || 0);
-                branch.contracts += 1;
-
-                const type = (c.deal_type || "").toLowerCase().trim();
-                if (type === "amc renewal") branch.amcRenewal++;
-                else if (type === "warranty conversion" || type === "warranty amc conversion") branch.warrantyConversion++;
-                else if (type === "lost amc conversion") branch.lostAmcConversion++;
-                else if (type === "lost warranty conversion") branch.lostWarrantyConversion++;
+                branch.revenue    += parseFloat(c.amount || 0);
+                branch.contracts  += 1;
+                const type = (c.deal_type || '').toLowerCase().trim();
+                if      (type === 'amc renewal')                                         branch.amcRenewal++;
+                else if (type === 'warranty conversion' || type === 'warranty amc conversion') branch.warrantyConversion++;
+                else if (type === 'lost amc conversion')                                 branch.lostAmcConversion++;
+                else if (type === 'lost warranty conversion')                            branch.lostWarrantyConversion++;
             }
         });
 
-        // Aggregate deals
         managerData.rawData.deals.forEach(d => {
-            if (d.branch && branchMap.has(d.branch)) {
-                branchMap.get(d.branch).deals++;
-            }
+            if (d.branch && branchMap.has(d.branch)) branchMap.get(d.branch).deals++;
         });
 
-        // Aggregate customers
         managerData.rawData.organizations.forEach(o => {
-            if (o.branch && branchMap.has(o.branch)) {
-                branchMap.get(o.branch).customers++;
-            }
+            if (o.branch && branchMap.has(o.branch)) branchMap.get(o.branch).customers++;
         });
 
         let result = Array.from(branchMap.values());
-
         if (sortConfig.key) {
             result.sort((a, b) => {
                 if (a[sortConfig.key] < b[sortConfig.key]) return sortConfig.direction === 'asc' ? -1 : 1;
@@ -313,50 +278,45 @@ export default function Manager() {
                 return 0;
             });
         }
-
         return result;
     }, [managerData, sortConfig]);
 
     const sortedContracts = useMemo(() => {
         if (!managerData) return [];
         let result = [...managerData.rawData.contracts];
-
         if (sortConfig.key) {
             result.sort((a, b) => {
                 let aVal = a[sortConfig.key];
                 let bVal = b[sortConfig.key];
-
                 if (sortConfig.key === 'amount') {
                     aVal = parseFloat(aVal || 0);
                     bVal = parseFloat(bVal || 0);
                 }
-
                 if (aVal < bVal) return sortConfig.direction === 'asc' ? -1 : 1;
                 if (aVal > bVal) return sortConfig.direction === 'asc' ? 1 : -1;
                 return 0;
             });
         }
-
         return result;
     }, [managerData, sortConfig]);
 
     const branchColumns = [
-        { key: 'branchName', label: 'Branch', bold: true },
-        { key: 'revenue', label: 'Revenue', align: 'right', render: v => formatCurrency(v) },
-        { key: 'contracts', label: 'Total Contracts', align: 'right' },
-        { key: 'amcRenewal', label: 'AMC Renewal', align: 'right' },
-        { key: 'warrantyConversion', label: 'Warranty Conv.', align: 'right' },
-        { key: 'lostAmcConversion', label: 'Lost AMC Conv.', align: 'right' },
+        { key: 'branchName',           label: 'Branch',               bold: true },
+        { key: 'revenue',              label: 'Revenue',              align: 'right', render: v => formatCurrency(v) },
+        { key: 'contracts',            label: 'Total Contracts',      align: 'right' },
+        { key: 'amcRenewal',           label: 'AMC Renewal',          align: 'right' },
+        { key: 'warrantyConversion',   label: 'Warranty Conv.',       align: 'right' },
+        { key: 'lostAmcConversion',    label: 'Lost AMC Conv.',       align: 'right' },
         { key: 'lostWarrantyConversion', label: 'Lost Warranty Conv.', align: 'right' },
     ];
 
     const contractColumns = [
-        { key: 'name', label: 'Contract ID', bold: true },
-        { key: 'customer_name', label: 'Customer' },
-        { key: 'branch', label: 'Branch' },
-        { key: 'date', label: 'Date' },
-        { key: 'amount', label: 'Amount', align: 'right', render: v => formatCurrency(v) },
-        { key: 'deal_type', label: 'Deal Type' },
+        { key: 'name',                   label: 'Contract ID', bold: true },
+        { key: 'customer_name',          label: 'Customer' },
+        { key: 'branch',                 label: 'Branch' },
+        { key: 'date',                   label: 'Date' },
+        { key: 'amount',                 label: 'Amount', align: 'right', render: v => formatCurrency(v) },
+        { key: 'deal_type',              label: 'Deal Type' },
         { key: 'custom_contract_status', label: 'Status' },
     ];
 
@@ -407,7 +367,7 @@ export default function Manager() {
                     additionalOptions={{
                         branches: managerData.branchDetails.map(b => ({
                             value: b.branchId,
-                            label: b.branchName
+                            label: b.branchName,
                         }))
                     }}
                 />
@@ -420,9 +380,9 @@ export default function Manager() {
                         icon={IndianRupee}
                     />
                     <KPICard
-                        title="Active Contracts"
-                        value={managerData.summary.activeContracts.toLocaleString()}
-                        subtitle={`Total: ${managerData.summary.totalContracts.toLocaleString()}`}
+                        title={contractKpiTitle}
+                        value={managerData.summary.totalContracts.toLocaleString()}
+                        subtitle={`All statuses: ${managerData.summary.totalContractsAll.toLocaleString()}`}
                         icon={FileText}
                     />
                     <KPICard
@@ -444,9 +404,9 @@ export default function Manager() {
                             data={chartData.revenueByBranchStacked}
                             title="Revenue by Branch"
                             stacks={[
-                                { dataKey: 'amcRenewal', name: 'AMC Renewal', color: '#10b981' },
-                                { dataKey: 'warrantyConversion', name: 'Warranty Conversion', color: '#3b82f6' },
-                                { dataKey: 'lostAmcConversion', name: 'Lost AMC Conversion', color: '#f59e0b' },
+                                { dataKey: 'amcRenewal',           name: 'AMC Renewal',           color: '#10b981' },
+                                { dataKey: 'warrantyConversion',   name: 'Warranty Conversion',   color: '#3b82f6' },
+                                { dataKey: 'lostAmcConversion',    name: 'Lost AMC Conversion',   color: '#f59e0b' },
                                 { dataKey: 'lostWarrantyConversion', name: 'Lost Warranty Conversion', color: '#ef4444' },
                             ]}
                             yAxisFormatter={formatCurrencyCompact}
@@ -457,9 +417,9 @@ export default function Manager() {
                             data={chartData.contractsByBranchStacked}
                             title="Contracts by Branch"
                             stacks={[
-                                { dataKey: 'amcRenewal', name: 'AMC Renewal', color: '#10b981' },
-                                { dataKey: 'warrantyConversion', name: 'Warranty Conversion', color: '#3b82f6' },
-                                { dataKey: 'lostAmcConversion', name: 'Lost AMC Conversion', color: '#f59e0b' },
+                                { dataKey: 'amcRenewal',           name: 'AMC Renewal',           color: '#10b981' },
+                                { dataKey: 'warrantyConversion',   name: 'Warranty Conversion',   color: '#3b82f6' },
+                                { dataKey: 'lostAmcConversion',    name: 'Lost AMC Conversion',   color: '#f59e0b' },
                                 { dataKey: 'lostWarrantyConversion', name: 'Lost Warranty Conversion', color: '#ef4444' },
                             ]}
                         />
@@ -471,29 +431,13 @@ export default function Manager() {
                             yAxisTitleLeft="Contracts"
                             yAxisTitleRight="Revenue (₹)"
                             yAxisFormatterLeft={formatNumberCompact}
-                            yAxisFormatterRight={formatCurrencyCompact
-                            }
+                            yAxisFormatterRight={formatCurrencyCompact}
                             valueFormatter={formatNumberCompact}
                             areas={[
-                                {
-                                    dataKey: "count",
-                                    name: "Count",
-                                    color: COLORS.chart?.[0] || "#8b5cf6",
-                                    yAxisId: "left"
-                                },
-                                {
-                                    dataKey: "revenue",
-                                    name: "Revenue",
-                                    color: COLORS.chart?.[1] || "#06b6d4",
-                                    yAxisId: "right"
-                                }
+                                { dataKey: 'count',   name: 'Count',   color: COLORS.chart?.[0] || '#8b5cf6', yAxisId: 'left' },
+                                { dataKey: 'revenue', name: 'Revenue', color: COLORS.chart?.[1] || '#06b6d4', yAxisId: 'right' },
                             ]}
                         />
-
-                        {/* <DonutChart
-                            data={chartData.dealStatus}
-                            title="Opportunity Status Distribution"
-                        /> */}
 
                         <DonutChart
                             data={chartData.revenueByVertical}
@@ -563,7 +507,7 @@ export default function Manager() {
                     onRowClick={(row) => handleBranchClick(row.branchId)}
                     actionButton={{
                         label: 'View Details',
-                        onClick: (row) => handleBranchClick(row.branchId)
+                        onClick: (row) => handleBranchClick(row.branchId),
                     }}
                 />
             </div>

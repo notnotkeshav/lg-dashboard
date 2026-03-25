@@ -5,6 +5,12 @@ import { COLORS } from '../../constants/theme';
 import DateRangeInput from './DateRangeInput';
 import { useFilterOptions } from '../../hooks/useFilterOptions';
 
+const CONTRACT_STATUS_OPTIONS = [
+    { value: 'Active',  label: 'Active' },
+    { value: 'Expired', label: 'Expired' },
+    { value: 'Total',   label: 'Total (Both)' },
+];
+
 export default function FilterPanel({
     filters,
     setFilters,
@@ -12,7 +18,6 @@ export default function FilterPanel({
     onReset,
     additionalOptions = {}
 }) {
-
     const { verticals, dealTypes, statuses, isLoading, error } = useFilterOptions();
     const branches = additionalOptions.branches || [];
 
@@ -21,21 +26,15 @@ export default function FilterPanel({
     }, [setFilters]);
 
     const handleDateRangeChange = useCallback(({ startDate, endDate }) => {
-        setFilters(prev => ({
-            ...prev,
-            startDate,
-            endDate
-        }));
+        setFilters(prev => ({ ...prev, startDate, endDate }));
     }, [setFilters]);
 
     const activeFilterCount =
         Object.entries(filters).filter(([key, value]) => {
-            if (key === 'startDate' || key === 'endDate' || key === 'usePoDate' || 
-                key === 'useCustomerPoDate' || key === 'customerPoStartDate' || key === 'customerPoEndDate') {
-                return false;
-            }
+            if (['startDate', 'endDate', 'usePoDate', 'useCustomerPoDate',
+                 'customerPoStartDate', 'customerPoEndDate'].includes(key)) return false;
             return Boolean(value);
-        }).length + 
+        }).length +
         ((filters.startDate || filters.endDate) ? 1 : 0) +
         ((filters.customerPoStartDate || filters.customerPoEndDate) ? 1 : 0);
 
@@ -47,27 +46,24 @@ export default function FilterPanel({
         );
     }
 
-    // Determine grid columns based on whether branches are available
     const gridCols = branches.length > 0 ? 'lg:grid-cols-7' : 'lg:grid-cols-6';
 
     return (
         <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-
+            {/* Header */}
             <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                     <Filter className="h-5 w-5" style={{ color: COLORS.primary }} />
                     <h3 className="text-lg font-semibold">Filters</h3>
-
                     {activeFilterCount > 0 && (
                         <span
                             className="text-xs px-2 py-0.5 rounded-full font-medium"
-                            style={{ backgroundColor: COLORS.primary, color: "white" }}
+                            style={{ backgroundColor: COLORS.primary, color: 'white' }}
                         >
                             {activeFilterCount} active
                         </span>
                     )}
                 </div>
-
                 <button
                     onClick={onReset}
                     className="flex items-center gap-2 px-3 py-1.5 text-sm rounded-md border hover:bg-gray-50"
@@ -78,8 +74,8 @@ export default function FilterPanel({
                 </button>
             </div>
 
+            {/* Main filter row */}
             <div className={`grid grid-cols-1 md:grid-cols-2 ${gridCols} gap-4`}>
-
                 <DateRangeInput
                     startDate={filters.startDate}
                     endDate={filters.endDate}
@@ -128,7 +124,21 @@ export default function FilterPanel({
                     </select>
                 </div>
 
-                {/* Branch filter - only show if branches are provided */}
+                {/* NEW: Contract Status selector */}
+                <div>
+                    <label className="text-sm font-medium mb-2 block">Contract Status</label>
+                    <select
+                        value={filters.contractStatus || 'Active'}
+                        onChange={(e) => handleFilterChange('contractStatus', e.target.value)}
+                        className="w-full px-3 py-2 border rounded-md text-sm"
+                    >
+                        {CONTRACT_STATUS_OPTIONS.map(o => (
+                            <option key={o.value} value={o.value}>{o.label}</option>
+                        ))}
+                    </select>
+                </div>
+
+                {/* Branch — only when provided */}
                 {branches.length > 0 && (
                     <div>
                         <label className="text-sm font-medium mb-2 block">Branch</label>
@@ -146,17 +156,6 @@ export default function FilterPanel({
                 )}
 
                 <div className="flex items-end">
-                    <label className="flex items-center gap-2 text-sm cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={filters.useCustomerPoDate || false}
-                            onChange={(e) => handleFilterChange('useCustomerPoDate', e.target.checked)}
-                        />
-                        Use Customer PO Date
-                    </label>
-                </div>
-
-                <div className="flex items-end">
                     <button
                         onClick={onApply}
                         className="w-full px-4 py-2 text-sm font-medium text-white rounded-md"
@@ -165,12 +164,27 @@ export default function FilterPanel({
                         Apply Filters
                     </button>
                 </div>
-
             </div>
 
-            {/* Customer PO Date Range - Only show when checkbox is checked */}
-            {filters.useCustomerPoDate && (
-                <div className="mt-4 pt-4 border-t" style={{ borderColor: COLORS.border }}>
+            {/* Customer PO Date — always in its own row, separated from main grid */}
+            <div className="mt-4 pt-4 border-t" style={{ borderColor: COLORS.border }}>
+                <div className="flex items-center gap-3 mb-3">
+                    <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={filters.useCustomerPoDate || false}
+                            onChange={(e) => handleFilterChange('useCustomerPoDate', e.target.checked)}
+                        />
+                        <span className="font-medium">Filter by Customer PO Date</span>
+                    </label>
+                    {!filters.useCustomerPoDate && (
+                        <span className="text-xs text-gray-400">
+                            Enable to filter contracts by PO date from AMC Contract
+                        </span>
+                    )}
+                </div>
+
+                {filters.useCustomerPoDate && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <DateRangeInput
                             startDate={filters.customerPoStartDate}
@@ -181,13 +195,13 @@ export default function FilterPanel({
                             }}
                         />
                         <div className="flex items-end">
-                            <p className="text-sm text-gray-600">
-                                Filter contracts by Customer PO Date from AMC Contract
+                            <p className="text-sm text-gray-500">
+                                Showing contracts where Customer PO Date falls within the selected range.
                             </p>
                         </div>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
         </div>
     );
 }
