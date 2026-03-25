@@ -96,7 +96,7 @@ export default function DateRangeInput({ startDate, endDate, onChange }) {
         <div className="relative" ref={containerRef}>
             <label
                 className="text-sm font-medium mb-2 block"
-                style={{ color: COLORS.text.secondary }}
+                style={{ color: "#000" }}
             >
                 Date Range
             </label>
