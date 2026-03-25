@@ -5,33 +5,38 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
 
-import Homepage from './pages/Homepage';
-import Region from './pages/Region';
-import Branch from './pages/Branch';
+import ErrorPage from './pages/Error.jsx'
+import Homepage from './pages/Homepage'
+import Region from './pages/Region'
+import Branch from './pages/Branch'
 import Manager from './pages/Manager'
-
-
 
 const router = createBrowserRouter([
   {
     path: '/',
     element: <App />,
+    // Top-level catch: handles render errors in any child route
+    errorElement: <ErrorPage />,
     children: [
       {
         index: true,
-        element: <Homepage />
+        element: <Homepage />,
+        errorElement: <ErrorPage />,
       },
       {
         path: '/region/:regionId',
-        element: <Region />
+        element: <Region />,
+        errorElement: <ErrorPage />,
       },
       {
         path: '/branch/:branchId',
-        element: <Branch />
+        element: <Branch />,
+        errorElement: <ErrorPage />,
       },
       {
         path: '/manager/:managerId',
-        element: <Manager />
+        element: <Manager />,
+        errorElement: <ErrorPage />,
       },
     ]
   }

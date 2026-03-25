@@ -11,9 +11,18 @@ import FilterPanel from '../components/common/FilterPanel';
 import DonutChart from '../components/charts/DonutChart';
 import PieChart from '../components/charts/PieChart';
 import AreaChart from '../components/charts/AreaChart';
-import StackedBarChart, { formatCurrencyCompact, formatNumberCompact } from '../components/charts/StackedBarChart';
+import RoundedBarChart from '../components/charts/RoundedBarChart';
+import { formatCurrencyCompact, formatNumberCompact } from '../components/charts/StackedBarChart';
 import Breadcrumb from '../components/common/BreadCrumb';
 import DataTable from '../components/common/DataTable';
+
+// Deal type display order and colours — single source of truth
+const DEAL_TYPE_CONFIG = [
+    { key: 'AMC Renewal',           color: '#10b981' },
+    { key: 'Warranty Conversion',   color: '#3b82f6' },
+    { key: 'Lost AMC Conversion',   color: '#f59e0b' },
+    { key: 'Lost Warranty Conversion', color: '#ef4444' },
+];
 
 export default function Branch() {
     const { branchId } = useParams();
@@ -31,9 +40,7 @@ export default function Branch() {
 
     const { data, isLoading, error } = useBranchData(branchId, globalFilters);
 
-    const handleApplyFilters = () => {
-        updateFilters(localFilters);
-    };
+    const handleApplyFilters = () => { updateFilters(localFilters); };
 
     const handleResetFilters = () => {
         setLocalFilters({});
@@ -43,56 +50,38 @@ export default function Branch() {
     const handleManagerClick = () => {
         if (!data?.branchInfo) return;
 
-        const branchHeadId = data.branchInfo.branch_head_id || data.branchInfo.branch_head_name;
+        const branchHeadId   = data.branchInfo.branch_head_id   || data.branchInfo.branch_head_name;
         const branchHeadName = data.branchInfo.branch_head_name || branchHeadId;
-        const regionId = data.branchInfo.region;
+        const regionId       = data.branchInfo.region;
 
-        // Add branch filter to global filters
-        const newFilters = {
-            ...globalFilters,
-            branch: branchId // Add the current branch as a filter
-        };
-
-        updateFilters(newFilters);
+        updateFilters({ ...globalFilters, branch: branchId });
 
         navigate(`/manager/${branchHeadId}`, {
-            state: {
-                regionId,
-                managerName: branchHeadName,
-                branchHeadId: branchHeadId
-            }
+            state: { regionId, managerName: branchHeadName, branchHeadId }
         });
     };
 
     const handleVerticalClick = (segment) => {
-        if (chartData && chartData.industryByVertical) {
-            const industryData = chartData.industryByVertical[segment.name];
+        if (chartData?.industryByVertical) {
             setSelectedVerticalData({
                 verticalName: segment.name,
                 totalRevenue: segment.value,
-                industries: industryData || []
+                industries: chartData.industryByVertical[segment.name] || []
             });
             setShowIndustryModal(true);
         }
     };
 
     const CONTRACT_STATUS_LABEL = {
-        Active: 'Active Contracts',
-        Expired: 'Expired Contracts',
-        Total: 'Total Contracts',
+        Active: 'Active Contracts', Expired: 'Expired Contracts', Total: 'Total Contracts',
     };
-
     const contractKpiTitle = CONTRACT_STATUS_LABEL[globalFilters.contractStatus] ?? 'Active Contracts';
 
     const chartData = useMemo(() => {
         if (!data) return null;
 
         const { rawData } = data;
-
-        // Use customer PO date if filter is enabled
         const useCustomerPoDate = globalFilters.useCustomerPoDate || false;
-
-        // Filter contracts for last 12 months
         const filteredContracts = filterContractsLastNMonths(rawData.contracts, 12, useCustomerPoDate);
 
         const revenueByVertical = () => {
@@ -104,28 +93,19 @@ export default function Branch() {
             return Array.from(map, ([name, value]) => ({ name, value }));
         };
 
-        // Store industry data for each vertical
         const industryByVertical = () => {
             const verticalMap = new Map();
-
             filteredContracts.forEach(c => {
                 const vertical = c.parent_vertical || 'Uncategorized';
                 const industry = c.industry || 'Unknown';
-
-                if (!verticalMap.has(vertical)) {
-                    verticalMap.set(vertical, new Map());
-                }
-
+                if (!verticalMap.has(vertical)) verticalMap.set(vertical, new Map());
                 const industryMap = verticalMap.get(vertical);
                 industryMap.set(industry, (industryMap.get(industry) || 0) + parseFloat(c.amount || 0));
             });
-
-            // Convert to object format
             const result = {};
             verticalMap.forEach((industryMap, vertical) => {
                 result[vertical] = Array.from(industryMap, ([name, value]) => ({ name, value }));
             });
-
             return result;
         };
 
@@ -147,135 +127,83 @@ export default function Branch() {
             return Array.from(map, ([name, value]) => ({ name, value }));
         };
 
-        const dealTypeRevenue = () => {
-            const map = new Map();
-            filteredContracts.forEach(c => {
-                const type = c.deal_type || 'Others';
-                map.set(type, (map.get(type) || 0) + parseFloat(c.amount || 0));
-            });
-            return Array.from(map, ([name, value]) => ({ name, value }));
-        };
-
-        const dealTypeContracts = () => {
-            const map = new Map();
-            filteredContracts.forEach(c => {
-                const type = c.deal_type || 'Others';
-                map.set(type, (map.get(type) || 0) + 1);
-            });
-            return Array.from(map, ([name, value]) => ({ name, value }));
-        };
-
-        // Use utility function for contract timeline
         const contractTimelineData = createContractTimeline(filteredContracts, 12, useCustomerPoDate);
 
-        // NEW: Revenue by Deal Type (Stacked) - for single bar
-        const revenueByDealTypeStacked = () => {
-            const result = {
-                name: 'Revenue',
-                amcRenewal: 0,
-                warrantyConversion: 0,
-                lostAmcConversion: 0,
-                lostWarrantyConversion: 0,
-            };
-
-            rawData.contracts.forEach(c => {
-                const amount = parseFloat(c.amount || 0);
-                const type = (c.deal_type || "").toLowerCase().trim();
-
-                if (type === "amc renewal") {
-                    result.amcRenewal += amount;
-                } else if (type === "warranty conversion" || type === "warranty amc conversion") {
-                    result.warrantyConversion += amount;
-                } else if (type === "lost amc conversion") {
-                    result.lostAmcConversion += amount;
-                } else if (type === "lost warranty conversion") {
-                    result.lostWarrantyConversion += amount;
-                }
+        // RoundedBarChart format: one row per deal type, value field for the metric.
+        // Use filteredContracts (last 12 months, status-filtered) to stay consistent
+        // with every other chart on this page.
+        const revenueByDealType = (() => {
+            const totals = new Map(DEAL_TYPE_CONFIG.map(d => [d.key, 0]));
+            filteredContracts.forEach(c => {
+                const raw  = (c.deal_type || '').trim();
+                // normalise "Warranty AMC Conversion" → "Warranty Conversion"
+                const type = raw.toLowerCase() === 'warranty amc conversion'
+                    ? 'Warranty Conversion'
+                    : raw;
+                if (totals.has(type)) totals.set(type, totals.get(type) + parseFloat(c.amount || 0));
             });
+            return DEAL_TYPE_CONFIG
+                .map(d => ({ name: d.key, value: totals.get(d.key), color: d.color }))
+                .filter(d => d.value > 0);
+        })();
 
-            return [result]; // Return as array with single item
-        };
-
-        // NEW: Contracts by Deal Type (Stacked) - for single bar
-        const contractsByDealTypeStacked = () => {
-            const result = {
-                name: 'Contracts',
-                amcRenewal: 0,
-                warrantyConversion: 0,
-                lostAmcConversion: 0,
-                lostWarrantyConversion: 0,
-            };
-
-            rawData.contracts.forEach(c => {
-                const type = (c.deal_type || "").toLowerCase().trim();
-
-                if (type === "amc renewal") {
-                    result.amcRenewal += 1;
-                } else if (type === "warranty conversion" || type === "warranty amc conversion") {
-                    result.warrantyConversion += 1;
-                } else if (type === "lost amc conversion") {
-                    result.lostAmcConversion += 1;
-                } else if (type === "lost warranty conversion") {
-                    result.lostWarrantyConversion += 1;
-                }
+        const contractsByDealType = (() => {
+            const totals = new Map(DEAL_TYPE_CONFIG.map(d => [d.key, 0]));
+            filteredContracts.forEach(c => {
+                const raw  = (c.deal_type || '').trim();
+                const type = raw.toLowerCase() === 'warranty amc conversion'
+                    ? 'Warranty Conversion'
+                    : raw;
+                if (totals.has(type)) totals.set(type, totals.get(type) + 1);
             });
-
-            return [result]; // Return as array with single item
-        };
+            return DEAL_TYPE_CONFIG
+                .map(d => ({ name: d.key, value: totals.get(d.key), color: d.color }))
+                .filter(d => d.value > 0);
+        })();
 
         return {
             revenueByVertical: revenueByVertical(),
             industryByVertical: industryByVertical(),
             dealStatus: dealStatus(),
             quotationStatus: quotationStatus(),
-            dealTypeRevenue: dealTypeRevenue(),
-            dealTypeContracts: dealTypeContracts(),
             contractTimeline: contractTimelineData,
-            revenueByDealTypeStacked: revenueByDealTypeStacked(),
-            contractsByDealTypeStacked: contractsByDealTypeStacked()
+            revenueByDealType,
+            contractsByDealType,
         };
     }, [data, globalFilters.useCustomerPoDate]);
 
-    // Branch head info for table
     const branchHeadInfo = useMemo(() => {
         if (!data?.managers?.[0]) return [];
-
-        const manager = data.managers[0];
+        const manager    = data.managers[0];
         const { rawData } = data;
-
-        const breakdown = {
-            amcRenewal: 0,
-            warrantyConversion: 0,
-            lostAmcConversion: 0,
-            lostWarrantyConversion: 0
-        };
+        const breakdown  = { amcRenewal: 0, warrantyConversion: 0, lostAmcConversion: 0, lostWarrantyConversion: 0 };
 
         rawData.contracts.forEach(contract => {
-            const type = (contract.deal_type || "").toLowerCase().trim();
-            if (type === "amc renewal") breakdown.amcRenewal++;
-            else if (type === "warranty conversion" || type === "warranty amc conversion") breakdown.warrantyConversion++;
-            else if (type === "lost amc conversion") breakdown.lostAmcConversion++;
-            else if (type === "lost warranty conversion") breakdown.lostWarrantyConversion++;
+            const type = (contract.deal_type || '').toLowerCase().trim();
+            if      (type === 'amc renewal')                                          breakdown.amcRenewal++;
+            else if (type === 'warranty conversion' || type === 'warranty amc conversion') breakdown.warrantyConversion++;
+            else if (type === 'lost amc conversion')                                  breakdown.lostAmcConversion++;
+            else if (type === 'lost warranty conversion')                             breakdown.lostWarrantyConversion++;
         });
 
         return [{
             managerName: manager.managerName,
-            revenue: manager.revenue,
-            contracts: manager.contracts,
-            customers: manager.customers,
-            deals: manager.deals,
-            quotations: manager.quotations,
+            revenue:     manager.revenue,
+            contracts:   manager.contracts,
+            customers:   manager.customers,
+            deals:       manager.deals,
+            quotations:  manager.quotations,
             ...breakdown
         }];
     }, [data]);
 
     const branchHeadColumns = [
-        { key: 'managerName', label: 'Branch Head', bold: true },
-        { key: 'revenue', label: 'Revenue', align: 'right', render: v => formatCurrency(v) },
-        { key: 'contracts', label: 'Total Contracts', align: 'right' },
-        { key: 'amcRenewal', label: 'AMC Renewal', align: 'right' },
-        { key: 'warrantyConversion', label: 'Warranty Conv.', align: 'right' },
-        { key: 'lostAmcConversion', label: 'Lost AMC Conv.', align: 'right' },
+        { key: 'managerName',          label: 'Branch Head',        bold: true },
+        { key: 'revenue',              label: 'Revenue',            align: 'right', render: v => formatCurrency(v) },
+        { key: 'contracts',            label: 'Total Contracts',    align: 'right' },
+        { key: 'amcRenewal',           label: 'AMC Renewal',        align: 'right' },
+        { key: 'warrantyConversion',   label: 'Warranty Conv.',     align: 'right' },
+        { key: 'lostAmcConversion',    label: 'Lost AMC Conv.',     align: 'right' },
         { key: 'lostWarrantyConversion', label: 'Lost Warranty Conv.', align: 'right' },
     ];
 
@@ -308,7 +236,9 @@ export default function Branch() {
                 <div className="mb-6">
                     <Breadcrumb
                         items={[
-                            ...(data?.branchInfo?.region ? [{ label: data.branchInfo.region, href: `/region/${data.branchInfo.region}` }] : []),
+                            ...(data?.branchInfo?.region
+                                ? [{ label: data.branchInfo.region, href: `/region/${data.branchInfo.region}` }]
+                                : []),
                             { label: data?.branchInfo?.branch_name || branchId }
                         ]}
                     />
@@ -356,36 +286,35 @@ export default function Branch() {
 
                 {chartData && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-                        {/* Revenue by Deal Type - Stacked Bar */}
-                        <StackedBarChart
-                            data={chartData.revenueByDealTypeStacked}
+
+                        {/* Revenue by Deal Type — RoundedBarChart, one bar per deal type */}
+                        <RoundedBarChart
+                            data={chartData.revenueByDealType}
                             title="Revenue by Deal Type"
-                            stacks={[
-                                { dataKey: 'amcRenewal', name: 'AMC Renewal', color: '#10b981' },
-                                { dataKey: 'warrantyConversion', name: 'Warranty Conversion', color: '#3b82f6' },
-                                { dataKey: 'lostAmcConversion', name: 'Lost AMC Conversion', color: '#f59e0b' },
-                                { dataKey: 'lostWarrantyConversion', name: 'Lost Warranty Conversion', color: '#ef4444' },
-                            ]}
+                            bars={[{
+                                dataKey: 'value',
+                                name: 'Revenue',
+                                color: COLORS.primary,
+                                formatter: formatCurrency,
+                            }]}
                             yAxisFormatter={formatCurrencyCompact}
-                            valueFormatter={formatCurrency}
-                            height={400} // Increase from 300
-                            xAxisLabel=""
+                            xAxisLabel="Deal Type"
                             yAxisLabel="Revenue"
+                            height={350}
                         />
 
-                        {/* Contracts by Deal Type - Stacked Bar */}
-                        <StackedBarChart
-                            data={chartData.contractsByDealTypeStacked}
+                        {/* Contracts by Deal Type */}
+                        <RoundedBarChart
+                            data={chartData.contractsByDealType}
                             title="Contracts by Deal Type"
-                            stacks={[
-                                { dataKey: 'amcRenewal', name: 'AMC Renewal', color: '#10b981' },
-                                { dataKey: 'warrantyConversion', name: 'Warranty Conversion', color: '#3b82f6' },
-                                { dataKey: 'lostAmcConversion', name: 'Lost AMC Conversion', color: '#f59e0b' },
-                                { dataKey: 'lostWarrantyConversion', name: 'Lost Warranty Conversion', color: '#ef4444' },
-                            ]}
-                            height={400} // Increase from 300
-                            xAxisLabel=""
+                            bars={[{
+                                dataKey: 'value',
+                                name: 'Contracts',
+                                color: COLORS.primary,
+                            }]}
+                            xAxisLabel="Deal Type"
                             yAxisLabel="Contracts"
+                            height={350}
                         />
 
                         {/* Contract Timeline */}
@@ -396,22 +325,11 @@ export default function Branch() {
                             yAxisTitleLeft="Contracts"
                             yAxisTitleRight="Revenue (₹)"
                             yAxisFormatterLeft={formatNumberCompact}
-                            yAxisFormatterRight={formatCurrencyCompact
-                            }
+                            yAxisFormatterRight={formatCurrencyCompact}
                             valueFormatter={formatNumberCompact}
                             areas={[
-                                {
-                                    dataKey: "count",
-                                    name: "Count",
-                                    color: COLORS.chart?.[0] || "#8b5cf6",
-                                    yAxisId: "left"
-                                },
-                                {
-                                    dataKey: "revenue",
-                                    name: "Revenue",
-                                    color: COLORS.chart?.[1] || "#06b6d4",
-                                    yAxisId: "right"
-                                }
+                                { dataKey: 'count',   name: 'Count',   color: COLORS.chart?.[0] || '#8b5cf6', yAxisId: 'left'  },
+                                { dataKey: 'revenue', name: 'Revenue', color: COLORS.chart?.[1] || '#06b6d4', yAxisId: 'right' },
                             ]}
                         />
 
@@ -452,7 +370,6 @@ export default function Branch() {
                                     <X className="w-6 h-6" />
                                 </button>
                             </div>
-
                             <div className="flex-1 overflow-auto p-6">
                                 <PieChart
                                     data={selectedVerticalData.industries}
@@ -461,7 +378,6 @@ export default function Branch() {
                                     height={400}
                                 />
                             </div>
-
                             <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end">
                                 <button
                                     onClick={() => setShowIndustryModal(false)}
@@ -475,7 +391,6 @@ export default function Branch() {
                     </div>
                 )}
 
-                {/* Branch Head Info Table */}
                 {branchHeadInfo.length > 0 && (
                     <DataTable
                         title="Branch Head Overview"
