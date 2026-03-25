@@ -3,15 +3,21 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 const STORAGE_KEY = 'crm_dashboard_filters';
 
-const DEFAULT_FILTERS = {
-    contractStatus: 'Active',
-};
+// contractStatus is now an array — empty means "Active only" (handled in filterByContractStatus)
+const DEFAULT_FILTERS = {};
 
 function loadFilters() {
     try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return DEFAULT_FILTERS;
-        return { ...DEFAULT_FILTERS, ...JSON.parse(raw) };
+        const parsed = JSON.parse(raw);
+        // Migrate legacy single-string contractStatus to array
+        if (parsed.contractStatus && !Array.isArray(parsed.contractStatus)) {
+            parsed.contractStatus = parsed.contractStatus === 'Total'
+                ? ['Active', 'Expired']
+                : [parsed.contractStatus];
+        }
+        return { ...DEFAULT_FILTERS, ...parsed };
     } catch {
         return DEFAULT_FILTERS;
     }
@@ -22,12 +28,11 @@ const FilterContext = createContext();
 export function FilterProvider({ children }) {
     const [globalFilters, setGlobalFilters] = useState(loadFilters);
 
-    // Persist every change automatically — no manual save needed
     useEffect(() => {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(globalFilters));
         } catch {
-            // private browsing / quota — silently ignore
+            // private browsing / quota
         }
     }, [globalFilters]);
 
