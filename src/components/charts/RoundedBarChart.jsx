@@ -14,10 +14,10 @@ import { COLORS, CHART_CONFIG } from '../../constants/theme';
 
 // Shorten long deal-type labels to fit the x-axis without excessive rotation
 const LABEL_ALIASES = {
-    'AMC Renewal':              'AMC Renew',
-    'Warranty Conversion':      'Warr. Conv.',
-    'Lost AMC Conversion':      'Lost AMC Conv.',
-    'Lost Warranty Conversion': 'Lost Warr. Conv.',
+    'AMC Renewal':              'AMC',
+    'Warranty Conversion':      'Warranty',
+    'Lost AMC Conversion':      'Lost AMC',
+    'Lost Warranty Conversion': 'Lost Warranty',
 };
 
 function shortenLabel(label) {
@@ -134,9 +134,23 @@ export default function RoundedBarChart({
         );
     };
 
+    const grandTotal = useMemo(() =>
+        data.reduce((sum, row) =>
+            sum + bars.reduce((s2, b) => s2 + (row[b.dataKey] || 0), 0), 0),
+    [data, bars]);
+
     return (
         <div className="bg-white p-6 rounded-lg shadow-sm border border-gray-100 hover:shadow-md transition">
-            <h3 className="text-lg font-semibold text-gray-800 mb-4">{title}</h3>
+            <div className="flex items-baseline justify-between mb-4 gap-4">
+                <h3 className="text-lg font-semibold" style={{ color: COLORS.text.primary }}>
+                    {title}
+                </h3>
+                {grandTotal > 0 && (
+                    <span className="text-sm font-semibold shrink-0" style={{ color: COLORS.text.secondary }}>
+                        Total: {bars[0]?.formatter ? bars[0].formatter(grandTotal) : grandTotal}
+                    </span>
+                )}
+            </div>
 
             {!data?.length ? (
                 <div className="flex items-center justify-center h-64 text-gray-400">
@@ -157,7 +171,7 @@ export default function RoundedBarChart({
                                 interval={0}
                                 tick={renderXAxisTick}
                                 label={xAxisLabel
-                                    ? { value: xAxisLabel, position: 'insideBottom', offset: -50 }
+                                    ? { value: xAxisLabel, position: 'insideBottom', offset: -30 }
                                     : undefined}
                             />
 

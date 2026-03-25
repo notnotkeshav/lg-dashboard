@@ -118,11 +118,23 @@ export default function StackedBarChart({
         );
     };
 
+    const grandTotal = useMemo(() =>
+        data.reduce((sum, row) =>
+            sum + stacks.reduce((s2, st) => s2 + (row[st.dataKey] || 0), 0), 0),
+    [data, stacks]);
+
     return (
         <div className="bg-white rounded-lg shadow-md p-6">
-            <h3 className="text-lg font-semibold mb-4" style={{ color: COLORS.text.primary }}>
-                {title}
-            </h3>
+            <div className="flex items-baseline justify-between mb-4 gap-4">
+                <h3 className="text-lg font-semibold" style={{ color: COLORS.text.primary }}>
+                    {title}
+                </h3>
+                {grandTotal > 0 && (
+                    <span className="text-sm font-semibold shrink-0" style={{ color: COLORS.text.secondary }}>
+                        Total: {valueFormatter(grandTotal)}
+                    </span>
+                )}
+            </div>
 
             <ResponsiveContainer width="100%" height={height}>
                 <BarChart
@@ -136,16 +148,17 @@ export default function StackedBarChart({
                         dataKey="name"
                         interval={0}
                         tick={renderXAxisTick}
-                        label={{ value: xAxisLabel, position: "insideBottom", offset: -50 }}
+                        label={{ value: xAxisLabel, position: "insideBottom", offset: -20 }}
                     />
 
                     <YAxis
                         tick={{ fill: COLORS.text.secondary }}
                         tickFormatter={yAxisFormatter}
-                        label={{ value: yAxisLabel, angle: -90, position: "insideLeft", offset: -10 }}
+                        label={{ value: yAxisLabel, angle: -90, position: "insideLeft", offset: 10 }}
                     />
 
                     <Tooltip
+                        // Hide the __total row from tooltip
                         formatter={(v, name) => {
                             if (name === '__total') return null;
                             return valueFormatter ? valueFormatter(v) : v;
