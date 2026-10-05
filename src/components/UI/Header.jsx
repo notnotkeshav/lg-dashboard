@@ -1,4 +1,5 @@
 import React from 'react';
+import { NavLink } from 'react-router-dom';
 import { COLORS } from '../../constants/theme';
 
 export default function Header() {
@@ -15,7 +16,24 @@ export default function Header() {
                             Hi-M.Solutek
                         </h1>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-6">
+                        <nav className="flex items-center gap-1">
+                            {[
+                                { to: '/', label: 'Dashboard', end: true },
+                                { to: '/reports/gross-revenue', label: 'Gross Revenue' },
+                                { to: '/reports/net-revenue', label: 'Net Revenue' },
+                            ].map(link => (
+                                <NavLink
+                                    key={link.to}
+                                    to={link.to}
+                                    end={link.end}
+                                    className="px-3 py-1.5 text-sm font-medium rounded-md transition hover:bg-gray-100"
+                                    style={({ isActive }) => ({ color: isActive ? COLORS.primary : COLORS.text.secondary })}
+                                >
+                                    {link.label}
+                                </NavLink>
+                            ))}
+                        </nav>
                         <span className="text-sm text-gray-600">
                             {new Date().toLocaleDateString('en-US', {
                                 weekday: 'short',

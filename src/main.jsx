@@ -10,6 +10,7 @@ import Homepage from './pages/Homepage'
 import Region from './pages/Region'
 import Branch from './pages/Branch'
 import Manager from './pages/Manager'
+import Reports from './pages/Reports'
 
 const router = createBrowserRouter([
   {
@@ -36,6 +37,11 @@ const router = createBrowserRouter([
       {
         path: '/manager/:managerId',
         element: <Manager />,
+        errorElement: <ErrorPage />,
+      },
+      {
+        path: '/reports/:reportId?',
+        element: <Reports />,
         errorElement: <ErrorPage />,
       },
     ]

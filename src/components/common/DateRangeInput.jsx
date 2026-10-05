@@ -22,7 +22,7 @@ function parseISODate(dateStr) {
     return new Date(year, month - 1, day);
 }
 
-export default function DateRangeInput({ startDate, endDate, onChange }) {
+export default function DateRangeInput({ startDate, endDate, onChange, label = "Date Range", clearable = true }) {
     const [isOpen, setIsOpen] = useState(false);
 
     const [selectionRange, setSelectionRange] = useState({
@@ -98,7 +98,7 @@ export default function DateRangeInput({ startDate, endDate, onChange }) {
                 className="text-sm font-medium mb-2 block"
                 style={{ color: "#000" }}
             >
-                Date Range
+                {label}
             </label>
 
             <button
@@ -140,7 +140,7 @@ export default function DateRangeInput({ startDate, endDate, onChange }) {
                             Apply
                         </button>
 
-                        <button
+                        {clearable && <button
                             onClick={handleClear}
                             className="px-3 py-2 text-sm font-medium border rounded-md hover:bg-gray-50 transition-colors"
                             style={{
@@ -149,7 +149,7 @@ export default function DateRangeInput({ startDate, endDate, onChange }) {
                             }}
                         >
                             Clear
-                        </button>
+                        </button>}
                     </div>
                 </div>
             )}
