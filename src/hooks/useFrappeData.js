@@ -78,7 +78,7 @@ export function useCountryData(filters = {}) {
     });
 
     const { data: deals, error: dealsError, isLoading: dealsLoading } = useFrappeGetDocList('CRM Deal', {
-        fields: ['name','customer','customer_name','region','branch','register_date',
+        fields: ['name','customer','customer_name','region','branch','creation',
                  'annual_revenue','status','deal_type','warranty_amc_status','owner','industry','parent_vertical'],
         limit: 0,
     });
@@ -257,7 +257,7 @@ export function useRegionData(regionId, filters = {}) {
     });
 
     const { data: deals, error: dealsError, isLoading: dealsLoading } = useFrappeGetDocList('CRM Deal', {
-        fields: ['name','customer','customer_name','region','branch','register_date','annual_revenue','status','deal_type','warranty_amc_status','owner'],
+        fields: ['name','customer','customer_name','region','branch','creation','annual_revenue','status','deal_type','warranty_amc_status','owner'],
         filters: dealFilters, limit: 0,
     });
 
@@ -400,7 +400,7 @@ export function useBranchData(branchId, filters = {}) {
     });
 
     const { data: deals, error: dealsError, isLoading: dealsLoading } = useFrappeGetDocList('CRM Deal', {
-        fields: ['name','customer','customer_name','region','branch','register_date','annual_revenue','status','deal_type','warranty_amc_status','owner'],
+        fields: ['name','customer','customer_name','region','branch','creation','annual_revenue','status','deal_type','warranty_amc_status','owner'],
         filters: dealFilters, limit: 0,
     });
 

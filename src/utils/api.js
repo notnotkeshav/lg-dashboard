@@ -102,7 +102,7 @@ export async function getCountryData(filters = {}) {
             ], contractFilters),
             fetchFrappeData('CRM Deal', [
                 'name', 'customer', 'customer_name', 'region', 'branch',
-                'register_date', 'annual_revenue', 'status', 'deal_type',
+                'creation', 'annual_revenue', 'status', 'deal_type',
                 'warranty_amc_status', 'owner', 'industry', 'parent_vertical'
             ], {}), // No filters for deals
             fetchFrappeData('CRM Organization', [
@@ -283,7 +283,7 @@ export async function getRegionData(regionId, filters = {}) {
             ], contractFilters),
             fetchFrappeData('CRM Deal', [
                 'name', 'customer', 'customer_name', 'region', 'branch',
-                'register_date', 'annual_revenue', 'status', 'deal_type',
+                'creation', 'annual_revenue', 'status', 'deal_type',
                 'warranty_amc_status', 'owner'
             ], dealFilters),
             fetchFrappeData('CRM Organization', [
@@ -434,7 +434,7 @@ export async function getBranchData(branchId, filters = {}) {
             ], contractFilters),
             fetchFrappeData('CRM Deal', [
                 'name', 'customer', 'customer_name', 'region', 'branch',
-                'register_date', 'annual_revenue', 'status', 'deal_type',
+                'creation', 'annual_revenue', 'status', 'deal_type',
                 'warranty_amc_status', 'owner'
             ], dealFilters),
             fetchFrappeData('CRM Organization', [
