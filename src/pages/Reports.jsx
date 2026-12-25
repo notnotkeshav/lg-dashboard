@@ -47,15 +47,19 @@ const CASE_ROW_TINT = { Revenue: 'bg-emerald-50/60', Billed: 'bg-amber-50/60', '
 const REPORTS = {
     'gross-revenue': {
         name: 'Gross Revenue',
-        description: 'Outstanding invoice portions — overdue, partially paid and due this month',
+        description: 'Amount billed before tax, or the billed amount still pending',
         filters: [
-            { fieldname: 'as_on_date', label: 'As On Date', type: 'date', default: today },
-            { fieldname: 'category', label: 'Category', type: 'multi', options: ['Due This Month', 'Overdue', 'Partially Paid'] },
-            { fieldname: 'chart_by', label: 'Chart By', type: 'single', options: ['Ageing', 'Category', 'Customer', 'Region', 'Branch', 'Due Month'], default: () => 'Ageing' },
+            { fieldname: 'view', label: 'Show', type: 'single', options: ['Billed Amount', 'Pending Amount'], default: () => 'Billed Amount' },
+            { fieldname: 'period', from: 'from_date', to: 'to_date', label: 'Period', type: 'daterange', default: () => [monthStart(), monthEnd()], showIf: f => f.view !== 'Pending Amount' },
+            { fieldname: 'as_on_date', label: 'As On Date', type: 'date', default: today, showIf: f => f.view === 'Pending Amount' },
+            { fieldname: 'category', label: 'Category', type: 'multi', options: ['Due This Month', 'Overdue', 'Partially Paid'], showIf: f => f.view === 'Pending Amount' },
+            { fieldname: 'chart_by', label: 'Chart By', type: 'single', options: ['Overdue Period', 'Category', 'Customer', 'Region', 'Branch', 'Due Month'], default: () => 'Overdue Period', showIf: f => f.view === 'Pending Amount' },
             { fieldname: 'region', label: 'Region', type: 'region' },
             { fieldname: 'branch', label: 'Branch', type: 'branch' },
         ],
-        chartTitle: (filters) => `Outstanding by ${filters.chart_by || 'Ageing'}`,
+        chartTitle: (filters) => filters.view === 'Pending Amount'
+            ? `Pending Amount by ${filters.chart_by || 'Overdue Period'}`
+            : 'Billed Amount by Region',
         cellRenderer: (col, row, formatted) => {
             switch (col.fieldname) {
                 case 'category': {
@@ -76,14 +80,14 @@ const REPORTS = {
     },
     'net-revenue': {
         name: 'Net Revenue',
-        description: 'Pro-rata revenue earned each month, and the month-end collection position',
+        description: 'Revenue for each month, and the amount still pending',
         filters: [
             { fieldname: 'period', from: 'from_date', to: 'to_date', label: 'Period', type: 'daterange', default: () => [monthStart(), monthEnd()] },
-            { fieldname: 'case', label: 'Case', type: 'multi', options: ['Revenue', 'Billed', 'Non-Billed'] },
+            { fieldname: 'case', label: 'Type', type: 'multi', options: ['Revenue', 'Billed', 'Non-Billed'] },
             { fieldname: 'region', label: 'Region', type: 'region' },
             { fieldname: 'branch', label: 'Branch', type: 'branch' },
         ],
-        chartTitle: () => 'Revenue & Pending Collection by Month',
+        chartTitle: () => 'Revenue and Pending Amount by Month',
         initialDepth: 1,
         rowClassName: (row) =>
             row.is_total ? 'bg-gray-100 font-bold'
@@ -245,7 +249,7 @@ function ReportView({ report }) {
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-                        {report.filters.map(f => {
+                        {report.filters.filter(f => !f.showIf || f.showIf(filters)).map(f => {
                             if (f.type === 'date') {
                                 return (
                                     <DateInput
