@@ -52,7 +52,7 @@ const REPORTS = {
             { fieldname: 'view', label: 'Show', type: 'single', options: ['Billed Amount', 'Pending Amount'], default: () => 'Billed Amount' },
             { fieldname: 'period', from: 'from_date', to: 'to_date', label: 'Period', type: 'daterange', default: () => [monthStart(), monthEnd()], showIf: f => f.view !== 'Pending Amount' },
             { fieldname: 'as_on_date', label: 'As On Date', type: 'date', default: today, showIf: f => f.view === 'Pending Amount' },
-            { fieldname: 'category', label: 'Category', type: 'multi', options: ['Due This Month', 'Overdue', 'Partially Paid'], showIf: f => f.view === 'Pending Amount' },
+            { fieldname: 'category', label: 'Category', type: 'multi', options: ['Due This Month', 'Overdue', 'Partly Paid'], showIf: f => f.view === 'Pending Amount' },
             { fieldname: 'chart_by', label: 'Chart By', type: 'single', options: ['Overdue Period', 'Category', 'Customer', 'Region', 'Branch', 'Due Month'], default: () => 'Overdue Period', showIf: f => f.view === 'Pending Amount' },
             { fieldname: 'region', label: 'Region', type: 'region' },
             { fieldname: 'branch', label: 'Branch', type: 'branch' },
@@ -63,7 +63,7 @@ const REPORTS = {
         cellRenderer: (col, row, formatted) => {
             switch (col.fieldname) {
                 case 'category': {
-                    const color = { Overdue: INDICATOR_COLORS.Red, 'Partially Paid': INDICATOR_COLORS.Orange, 'Due This Month': INDICATOR_COLORS.Blue }[row.category];
+                    const color = { Overdue: INDICATOR_COLORS.Red, 'Partly Paid': INDICATOR_COLORS.Orange, 'Due This Month': INDICATOR_COLORS.Blue }[row.category];
                     return color ? <Pill color={color}>{formatted}</Pill> : undefined;
                 }
                 case 'ageing':
