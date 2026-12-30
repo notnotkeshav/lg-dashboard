@@ -39,8 +39,8 @@ const ageingColor = (days) =>
                 : days > 0 ? INDICATOR_COLORS.Blue
                     : INDICATOR_COLORS.Green;
 
-const CASE_COLORS = { Revenue: INDICATOR_COLORS.Green, Billed: INDICATOR_COLORS.Orange, 'Non-Billed': INDICATOR_COLORS.Blue };
-const CASE_ROW_TINT = { Revenue: 'bg-emerald-50/60', Billed: 'bg-amber-50/60', 'Non-Billed': 'bg-blue-50/60' };
+const CASE_COLORS = { Billed: INDICATOR_COLORS.Orange, 'Not Billed': INDICATOR_COLORS.Blue };
+const CASE_ROW_TINT = { Billed: 'bg-amber-50/60', 'Not Billed': 'bg-blue-50/60' };
 
 // ─── report definitions (mirror the filters in lg/lg/report/*/*.js) ───────────
 
@@ -83,7 +83,7 @@ const REPORTS = {
         description: 'Revenue for each month, and the amount still pending',
         filters: [
             { fieldname: 'period', from: 'from_date', to: 'to_date', label: 'Period', type: 'daterange', default: () => [monthStart(), monthEnd()] },
-            { fieldname: 'case', label: 'Type', type: 'multi', options: ['Revenue', 'Billed', 'Non-Billed'] },
+            { fieldname: 'case', label: 'Type', type: 'multi', options: ['Billed', 'Not Billed'] },
             { fieldname: 'region', label: 'Region', type: 'region' },
             { fieldname: 'branch', label: 'Branch', type: 'branch' },
         ],
@@ -99,11 +99,6 @@ const REPORTS = {
             if (row.indent === 1) {
                 if (col.fieldname !== 'label') return undefined;
                 return <Pill color={CASE_COLORS[row.label] || INDICATOR_COLORS.Blue}>{formatted}</Pill>;
-            }
-            if (row.case === 'Revenue') {
-                return col.fieldname === 'revenue' && row.revenue > 0
-                    ? <span className="font-semibold" style={{ color: INDICATOR_COLORS.Green }}>{formatted}</span>
-                    : undefined;
             }
             switch (col.fieldname) {
                 case 'pending_terms':
@@ -123,6 +118,8 @@ const REPORTS = {
                         </div>
                     );
                 }
+                case 'revenue':
+                    return row.revenue > 0 ? <span className="font-semibold" style={{ color: INDICATOR_COLORS.Green }}>{formatted}</span> : undefined;
                 case 'received':
                     return row.received > 0 ? <span style={{ color: INDICATOR_COLORS.Green }}>{formatted}</span> : undefined;
                 case 'to_collect':
